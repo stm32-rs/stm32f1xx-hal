@@ -31,12 +31,18 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - `embedded_io::Read` trait implemented for `serial`
 - `dac` example
 
+### Fixed
+
+- Wait for the first byte in serial `embedded_io` reads and writes to prevent
+  spurious EOFs in `read_exact` and panics in `write_all` [#569]
+
 [#512]: https://github.com/stm32-rs/stm32f1xx-hal/pull/512
 [#517]: https://github.com/stm32-rs/stm32f1xx-hal/pull/517
 [#553]: https://github.com/stm32-rs/stm32f1xx-hal/pull/553
 [#554]: https://github.com/stm32-rs/stm32f1xx-hal/pull/554
 [#557]: https://github.com/stm32-rs/stm32f1xx-hal/pull/557
 [#565]: https://github.com/stm32-rs/stm32f1xx-hal/pull/565
+[#569]: https://github.com/stm32-rs/stm32f1xx-hal/issues/569
 
 ## [v0.11.0] - 2025-09-09
 

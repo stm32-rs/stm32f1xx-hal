@@ -122,36 +122,36 @@ mod io {
         type Error = Error;
     }
 
+    // For a non-empty buffer, embedded-io must wait for the first byte. After
+    // that, return the short count as soon as the USART would block again.
+    fn transfer(
+        len: usize,
+        mut try_byte: impl FnMut(usize) -> nb::Result<(), Error>,
+    ) -> Result<usize, Error> {
+        let mut count = 0;
+        while count < len {
+            match try_byte(count) {
+                Ok(()) => count += 1,
+                Err(nb::Error::WouldBlock) if count == 0 => continue,
+                Err(nb::Error::WouldBlock) => break,
+                Err(nb::Error::Other(e)) => return Err(e),
+            }
+        }
+        Ok(count)
+    }
+
     impl<USART: Instance> Read for Rx<USART> {
         fn read(&mut self, bytes: &mut [u8]) -> Result<usize, Self::Error> {
-            for (i, byte) in bytes.iter_mut().enumerate() {
-                match self.read() {
-                    Ok(b) => *byte = b,
-                    Err(nb::Error::WouldBlock) => return Ok(i),
-                    Err(nb::Error::Other(e)) => return Err(e),
-                }
-            }
-            Ok(bytes.len())
+            transfer(bytes.len(), |i| {
+                bytes[i] = self.read()?;
+                Ok(())
+            })
         }
     }
 
     impl<USART: Instance, Otype> Write for Tx<USART, Otype> {
         fn write(&mut self, bytes: &[u8]) -> Result<usize, Self::Error> {
-            let mut i = 0;
-            for byte in bytes.iter() {
-                match self.write_u8(*byte) {
-                    Ok(_) => {
-                        i += 1;
-                    }
-                    Err(nb::Error::WouldBlock) => {
-                        return Ok(i);
-                    }
-                    Err(nb::Error::Other(e)) => {
-                        return Err(e);
-                    }
-                }
-            }
-            Ok(i)
+            transfer(bytes.len(), |i| self.write_u8(bytes[i]))
         }
 
         fn flush(&mut self) -> Result<(), Self::Error> {
@@ -165,14 +165,7 @@ mod io {
         Rx<USART>: Read<Error = Error>,
     {
         fn read(&mut self, bytes: &mut [u8]) -> Result<usize, Self::Error> {
-            for (i, byte) in bytes.iter_mut().enumerate() {
-                match self.rx.read() {
-                    Ok(b) => *byte = b,
-                    Err(nb::Error::WouldBlock) => return Ok(i),
-                    Err(nb::Error::Other(e)) => return Err(e),
-                }
-            }
-            Ok(bytes.len())
+            Read::read(&mut self.rx, bytes)
         }
     }
 
@@ -186,6 +179,44 @@ mod io {
 
         fn flush(&mut self) -> Result<(), Self::Error> {
             Write::flush(&mut self.tx)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{transfer, Error};
+        use nb::Error::{Other, WouldBlock};
+
+        #[test]
+        fn waits_only_for_the_first_byte() {
+            let mut polls = [
+                (0, Err(WouldBlock)),
+                (0, Err(WouldBlock)),
+                (0, Ok(())),
+                (1, Ok(())),
+                (2, Err(WouldBlock)),
+            ]
+            .into_iter();
+            let count = transfer(3, |i| {
+                let (expected, result) = polls.next().unwrap();
+                assert_eq!(i, expected);
+                result
+            })
+            .unwrap();
+            assert_eq!(count, 2);
+            assert!(polls.next().is_none());
+        }
+
+        #[test]
+        fn empty_buffer_skips_the_usart() {
+            assert_eq!(transfer(0, |_| unreachable!()).unwrap(), 0);
+        }
+
+        #[test]
+        fn propagates_usart_errors_while_waiting() {
+            let mut polls = [Err(WouldBlock), Err(Other(Error::Overrun))].into_iter();
+            let result = transfer(1, |_| polls.next().unwrap());
+            assert!(matches!(result, Err(Error::Overrun)));
         }
     }
 }
