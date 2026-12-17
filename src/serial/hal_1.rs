@@ -181,4 +181,42 @@ mod io {
             Write::flush(&mut self.tx)
         }
     }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{transfer, Error};
+        use nb::Error::{Other, WouldBlock};
+
+        #[test]
+        fn waits_only_for_the_first_byte() {
+            let mut polls = [
+                (0, Err(WouldBlock)),
+                (0, Err(WouldBlock)),
+                (0, Ok(())),
+                (1, Ok(())),
+                (2, Err(WouldBlock)),
+            ]
+            .into_iter();
+            let count = transfer(3, |i| {
+                let (expected, result) = polls.next().unwrap();
+                assert_eq!(i, expected);
+                result
+            })
+            .unwrap();
+            assert_eq!(count, 2);
+            assert!(polls.next().is_none());
+        }
+
+        #[test]
+        fn empty_buffer_skips_the_usart() {
+            assert_eq!(transfer(0, |_| unreachable!()).unwrap(), 0);
+        }
+
+        #[test]
+        fn propagates_usart_errors_while_waiting() {
+            let mut polls = [Err(WouldBlock), Err(Other(Error::Overrun))].into_iter();
+            let result = transfer(1, |_| polls.next().unwrap());
+            assert!(matches!(result, Err(Error::Overrun)));
+        }
+    }
 }
