@@ -35,7 +35,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 - Wait for the first byte in serial `embedded_io` reads and writes to prevent
   spurious EOFs in `read_exact` and panics in `write_all` [#569]
+- Make serial `listen`/`unlisten` and enabling/disabling of DMA requests atomic,
+  so that split `Tx` and `Rx` don't revert each other's changes [#406]
 
+[#406]: https://github.com/stm32-rs/stm32f1xx-hal/issues/406
 [#512]: https://github.com/stm32-rs/stm32f1xx-hal/pull/512
 [#517]: https://github.com/stm32-rs/stm32f1xx-hal/pull/517
 [#553]: https://github.com/stm32-rs/stm32f1xx-hal/pull/553

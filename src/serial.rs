@@ -628,12 +628,13 @@ impl<USART: Instance, Otype> Tx<USART, Otype> {
 
     /// Start listening for transmit interrupt event
     pub fn listen(&mut self) {
-        self.usart.cr1().modify(|_, w| w.txeie().set_bit());
+        // NOTE(unsafe) atomic, as `Rx` may change its own bits of this register at the same time
+        unsafe { self.usart.cr1().set_bits(|w| w.txeie().set_bit()) };
     }
 
     /// Stop listening for transmit interrupt event
     pub fn unlisten(&mut self) {
-        self.usart.cr1().modify(|_, w| w.txeie().clear_bit());
+        unsafe { self.usart.cr1().clear_bits(|w| w.txeie().clear_bit()) };
     }
 
     /// Returns true if the tx register is empty (and can accept data)
@@ -704,22 +705,23 @@ impl<USART: Instance> Rx<USART> {
 
     /// Start listening for receive interrupt event
     pub fn listen(&mut self) {
-        self.usart.cr1().modify(|_, w| w.rxneie().set_bit());
+        // NOTE(unsafe) atomic, as `Tx` may change its own bit of this register at the same time
+        unsafe { self.usart.cr1().set_bits(|w| w.rxneie().set_bit()) };
     }
 
     /// Stop listening for receive interrupt event
     pub fn unlisten(&mut self) {
-        self.usart.cr1().modify(|_, w| w.rxneie().clear_bit());
+        unsafe { self.usart.cr1().clear_bits(|w| w.rxneie().clear_bit()) };
     }
 
     /// Start listening for idle interrupt event
     pub fn listen_idle(&mut self) {
-        self.usart.cr1().modify(|_, w| w.idleie().set_bit());
+        unsafe { self.usart.cr1().set_bits(|w| w.idleie().set_bit()) };
     }
 
     /// Stop listening for idle interrupt event
     pub fn unlisten_idle(&mut self) {
-        self.usart.cr1().modify(|_, w| w.idleie().clear_bit());
+        unsafe { self.usart.cr1().clear_bits(|w| w.idleie().clear_bit()) };
     }
 
     /// Returns true if the line idle status is set
@@ -810,3 +812,6 @@ pub type Rx2 = Rx<pac::USART2>;
 pub type Tx2 = Tx<pac::USART2>;
 pub type Rx3 = Rx<pac::USART3>;
 pub type Tx3 = Tx<pac::USART3>;
+
+#[cfg(test)]
+mod tests;

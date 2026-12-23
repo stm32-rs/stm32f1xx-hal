@@ -31,7 +31,8 @@ where
 {
     pub fn with_dma(self, channel: CH) -> RxDma<Self, CH> {
         let usart = unsafe { &*USART::PTR };
-        usart.cr3().modify(|_, w| w.dmar().set_bit());
+        // NOTE(unsafe) atomic, as `Tx` may change its own bit of this register at the same time
+        unsafe { usart.cr3().set_bits(|w| w.dmar().set_bit()) };
         RxDma {
             payload: self,
             channel,
@@ -45,7 +46,8 @@ where
 {
     pub fn with_dma(self, channel: CH) -> TxDma<Self, CH> {
         let usart = unsafe { &*USART::PTR };
-        usart.cr3().modify(|_, w| w.dmat().set_bit());
+        // NOTE(unsafe) atomic, as `Rx` may change its own bit of this register at the same time
+        unsafe { usart.cr3().set_bits(|w| w.dmat().set_bit()) };
         TxDma {
             payload: self,
             channel,
@@ -60,7 +62,7 @@ where
     pub fn release(mut self) -> (Rx<USART>, CH) {
         self.stop();
         let usart = unsafe { &*USART::PTR };
-        usart.cr3().modify(|_, w| w.dmar().clear_bit());
+        unsafe { usart.cr3().clear_bits(|w| w.dmar().clear_bit()) };
         (self.payload, self.channel)
     }
 }
@@ -72,7 +74,7 @@ where
     pub fn release(mut self) -> (Tx<USART, Otype>, CH) {
         self.stop();
         let usart = unsafe { &*USART::PTR };
-        usart.cr3().modify(|_, w| w.dmat().clear_bit());
+        unsafe { usart.cr3().clear_bits(|w| w.dmat().clear_bit()) };
         (self.payload, self.channel)
     }
 }
