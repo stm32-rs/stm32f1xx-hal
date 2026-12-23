@@ -185,6 +185,10 @@ name = "serial-interrupt-idle"
 required-features = ["stm32f103", "medium"]
 
 [[example]]
+name = "rtic-tick"
+required-features = ["rtic1", "defmt"]
+
+[[example]]
 name = "rtic2-tick"
 required-features = ["rtic2", "rtic-tim3", "defmt"]
 
