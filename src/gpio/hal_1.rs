@@ -1,5 +1,3 @@
-use core::convert::Infallible;
-
 use super::{Dynamic, ErasedPin, Input, OpenDrain, Output, PartiallyErasedPin, Pin, PinModeError};
 
 pub use embedded_hal::digital::PinState;
@@ -14,10 +12,10 @@ fn into_state(state: PinState) -> super::PinState {
 
 // Implementations for `Pin`
 impl<const P: char, const N: u8, MODE> ErrorType for Pin<P, N, Output<MODE>> {
-    type Error = Infallible;
+    type Error = !;
 }
 impl<const P: char, const N: u8> ErrorType for Pin<P, N, Input> {
-    type Error = Infallible;
+    type Error = !;
 }
 
 impl embedded_hal::digital::Error for PinModeError {
@@ -115,7 +113,7 @@ impl<const P: char, const N: u8> InputPin for Pin<P, N, Output<OpenDrain>> {
 // PartiallyErasedPin
 
 impl<const P: char, MODE> ErrorType for PartiallyErasedPin<P, MODE> {
-    type Error = Infallible;
+    type Error = !;
 }
 
 impl<const P: char, MODE> OutputPin for PartiallyErasedPin<P, Output<MODE>> {
@@ -171,16 +169,16 @@ impl<const P: char> InputPin for PartiallyErasedPin<P, Input> {
 // ErasedPin
 
 impl<MODE> ErrorType for ErasedPin<MODE> {
-    type Error = core::convert::Infallible;
+    type Error = !;
 }
 
 impl<MODE> OutputPin for ErasedPin<Output<MODE>> {
-    fn set_high(&mut self) -> Result<(), Infallible> {
+    fn set_high(&mut self) -> Result<(), Self::Error> {
         self.set_high();
         Ok(())
     }
 
-    fn set_low(&mut self) -> Result<(), Infallible> {
+    fn set_low(&mut self) -> Result<(), Self::Error> {
         self.set_low();
         Ok(())
     }
@@ -197,21 +195,21 @@ impl<MODE> StatefulOutputPin for ErasedPin<Output<MODE>> {
 }
 
 impl InputPin for ErasedPin<Input> {
-    fn is_high(&mut self) -> Result<bool, Infallible> {
+    fn is_high(&mut self) -> Result<bool, Self::Error> {
         Ok((*self).is_high())
     }
 
-    fn is_low(&mut self) -> Result<bool, Infallible> {
+    fn is_low(&mut self) -> Result<bool, Self::Error> {
         Ok((*self).is_low())
     }
 }
 
 impl InputPin for ErasedPin<Output<OpenDrain>> {
-    fn is_high(&mut self) -> Result<bool, Infallible> {
+    fn is_high(&mut self) -> Result<bool, Self::Error> {
         Ok((*self).is_high())
     }
 
-    fn is_low(&mut self) -> Result<bool, Infallible> {
+    fn is_low(&mut self) -> Result<bool, Self::Error> {
         Ok((*self).is_low())
     }
 }

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - move pin connecting to timer channels after `Pwm` initialization [#517]
 - `timer.rs` refactoring [#517]
 - bumped `embedded-io` dependency to v0.7.0 [#565]
+- use `Never` (`!`) type, bump rust to `1.100`
 
 ### Changed
 

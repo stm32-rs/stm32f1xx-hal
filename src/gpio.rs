@@ -74,7 +74,6 @@
 //! let mut mfrc522 = Mfrc522::new(spi, OldOutputPin::from(nss)).unwrap();
 //! ```
 
-use core::convert::Infallible;
 use core::marker::PhantomData;
 
 use crate::afio;

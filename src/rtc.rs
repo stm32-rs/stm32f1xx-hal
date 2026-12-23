@@ -6,7 +6,6 @@ use crate::pac::{RCC, RTC};
 use crate::backup_domain::BackupDomain;
 use crate::time::{Hertz, Hz};
 
-use core::convert::Infallible;
 use core::marker::PhantomData;
 use fugit::RateExtU32;
 
@@ -386,11 +385,11 @@ impl<CS> Rtc<CS> {
       use nb::block;
 
       rtc.set_alarm(rtc.read_counts() + 5);
-      // NOTE: Safe unwrap because Infallible can't be returned
+      // NOTE: Safe unwrap because `Never` can't be returned
       block!(rtc.wait_alarm()).unwrap();
       ```
     */
-    pub fn wait_alarm(&mut self) -> nb::Result<(), Infallible> {
+    pub fn wait_alarm(&mut self) -> nb::Result<(), !> {
         if self.regs.crl().read().alrf().bit() {
             self.regs.crl().modify(|_, w| w.alrf().clear_bit());
             Ok(())

@@ -1,6 +1,6 @@
 [package]
 edition = "2021"
-rust-version = "1.95"
+rust-version = "1.100"
 
 authors = [
     "Jorge Aparicio <jorge@japaric.io>",

@@ -38,7 +38,7 @@ impl<const P: char, const N: u8> InputPin for Pin<P, N, Dynamic> {
 }
 
 impl<const P: char, const N: u8, MODE> OutputPin for Pin<P, N, Output<MODE>> {
-    type Error = Infallible;
+    type Error = !;
     #[inline]
     fn set_high(&mut self) -> Result<(), Self::Error> {
         self.set_high();
@@ -63,7 +63,7 @@ impl<const P: char, const N: u8, MODE> StatefulOutputPin for Pin<P, N, Output<MO
 }
 
 impl<const P: char, const N: u8, MODE> ToggleableOutputPin for Pin<P, N, Output<MODE>> {
-    type Error = Infallible;
+    type Error = !;
 
     #[inline(always)]
     fn toggle(&mut self) -> Result<(), Self::Error> {
@@ -73,7 +73,7 @@ impl<const P: char, const N: u8, MODE> ToggleableOutputPin for Pin<P, N, Output<
 }
 
 impl<const P: char, const N: u8> InputPin for Pin<P, N, Input> {
-    type Error = Infallible;
+    type Error = !;
     #[inline]
     fn is_high(&self) -> Result<bool, Self::Error> {
         Ok(self.is_high())
@@ -86,7 +86,7 @@ impl<const P: char, const N: u8> InputPin for Pin<P, N, Input> {
 }
 
 impl<const P: char, const N: u8> InputPin for Pin<P, N, Output<OpenDrain>> {
-    type Error = Infallible;
+    type Error = !;
     #[inline]
     fn is_high(&self) -> Result<bool, Self::Error> {
         Ok(self.is_high())
@@ -101,7 +101,7 @@ impl<const P: char, const N: u8> InputPin for Pin<P, N, Output<OpenDrain>> {
 // PartiallyErasedPin
 
 impl<const P: char, MODE> OutputPin for PartiallyErasedPin<P, Output<MODE>> {
-    type Error = Infallible;
+    type Error = !;
 
     #[inline(always)]
     fn set_high(&mut self) -> Result<(), Self::Error> {
@@ -129,7 +129,7 @@ impl<const P: char, MODE> StatefulOutputPin for PartiallyErasedPin<P, Output<MOD
 }
 
 impl<const P: char, MODE> ToggleableOutputPin for PartiallyErasedPin<P, Output<MODE>> {
-    type Error = Infallible;
+    type Error = !;
 
     #[inline(always)]
     fn toggle(&mut self) -> Result<(), Self::Error> {
@@ -139,7 +139,7 @@ impl<const P: char, MODE> ToggleableOutputPin for PartiallyErasedPin<P, Output<M
 }
 
 impl<const P: char> InputPin for PartiallyErasedPin<P, Output<OpenDrain>> {
-    type Error = Infallible;
+    type Error = !;
 
     #[inline(always)]
     fn is_high(&self) -> Result<bool, Self::Error> {
@@ -153,7 +153,7 @@ impl<const P: char> InputPin for PartiallyErasedPin<P, Output<OpenDrain>> {
 }
 
 impl<const P: char> InputPin for PartiallyErasedPin<P, Input> {
-    type Error = Infallible;
+    type Error = !;
 
     #[inline(always)]
     fn is_high(&self) -> Result<bool, Self::Error> {
@@ -169,13 +169,13 @@ impl<const P: char> InputPin for PartiallyErasedPin<P, Input> {
 // ErasedPin
 
 impl<MODE> OutputPin for ErasedPin<Output<MODE>> {
-    type Error = Infallible;
-    fn set_high(&mut self) -> Result<(), Infallible> {
+    type Error = !;
+    fn set_high(&mut self) -> Result<(), Self::Error> {
         self.set_high();
         Ok(())
     }
 
-    fn set_low(&mut self) -> Result<(), Infallible> {
+    fn set_low(&mut self) -> Result<(), Self::Error> {
         self.set_low();
         Ok(())
     }
@@ -192,23 +192,23 @@ impl<MODE> StatefulOutputPin for ErasedPin<Output<MODE>> {
 }
 
 impl InputPin for ErasedPin<Input> {
-    type Error = Infallible;
-    fn is_high(&self) -> Result<bool, Infallible> {
+    type Error = !;
+    fn is_high(&self) -> Result<bool, Self::Error> {
         Ok(self.is_high())
     }
 
-    fn is_low(&self) -> Result<bool, Infallible> {
+    fn is_low(&self) -> Result<bool, Self::Error> {
         Ok(self.is_low())
     }
 }
 
 impl InputPin for ErasedPin<Output<OpenDrain>> {
-    type Error = Infallible;
-    fn is_high(&self) -> Result<bool, Infallible> {
+    type Error = !;
+    fn is_high(&self) -> Result<bool, Self::Error> {
         Ok(self.is_high())
     }
 
-    fn is_low(&self) -> Result<bool, Infallible> {
+    fn is_low(&self) -> Result<bool, Self::Error> {
         Ok(self.is_low())
     }
 }

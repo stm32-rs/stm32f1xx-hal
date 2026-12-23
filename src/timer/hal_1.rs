@@ -1,4 +1,3 @@
-use core::convert::Infallible;
 use embedded_hal::delay::DelayNs;
 
 use super::{Delay, ErasedChannel, Instance, PwmChannel, SysDelay, TimC, WithPwm};
@@ -31,7 +30,7 @@ impl<TIM: Instance, const FREQ: u64> DelayNs for Delay<TIM, FREQ> {
 impl<TIM: Instance + WithPwm + TimC<C>, const C: u8, const COMP: bool> embedded_hal::pwm::ErrorType
     for PwmChannel<TIM, C, COMP>
 {
-    type Error = Infallible;
+    type Error = !;
 }
 
 impl<TIM: Instance + WithPwm + TimC<C>, const C: u8, const COMP: bool>
@@ -47,7 +46,7 @@ impl<TIM: Instance + WithPwm + TimC<C>, const C: u8, const COMP: bool>
 }
 
 impl<TIM: Instance + WithPwm> embedded_hal::pwm::ErrorType for ErasedChannel<TIM> {
-    type Error = Infallible;
+    type Error = !;
 }
 
 impl<TIM: Instance + WithPwm> embedded_hal::pwm::SetDutyCycle for ErasedChannel<TIM> {
