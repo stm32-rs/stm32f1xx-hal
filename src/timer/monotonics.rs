@@ -4,13 +4,14 @@ use super::{FTimer, General};
 use crate::{pac, rcc::Rcc};
 use atomic_polyfill::{AtomicU64, Ordering};
 use core::marker::PhantomData;
+use fugit::InstantOrd;
 use rtic_time::timer_queue::TimerQueueBackend;
 use rtic_time::{
     half_period_counter::calculate_now, monotonic::TimerQueueBasedMonotonic,
-    timer_queue::TimerQueue, Monotonic,
+    timer_queue::TimerQueue, Monotonic, Timebase,
 };
 
-pub struct MonoTimer<TIM, const FREQ: u32> {
+pub struct MonoTimer<TIM, const FREQ: u64> {
     _tim: PhantomData<TIM>,
 }
 /// `MonoTimer` with precision of 1 μs (1 MHz sampling)
@@ -20,17 +21,17 @@ pub struct MonoTimerBackend<TIM> {
     _tim: PhantomData<TIM>,
 }
 
-impl<TIM: 'static, const FREQ: u32> TimerQueueBasedMonotonic for MonoTimer<TIM, FREQ>
+impl<TIM: 'static, const FREQ: u64> TimerQueueBasedMonotonic for MonoTimer<TIM, FREQ>
 where
     MonoTimerBackend<TIM>: TimerQueueBackend<Ticks = u64>,
 {
     type Backend = MonoTimerBackend<TIM>;
-    type Instant = fugit::TimerInstantU64<FREQ>;
+    type Instant = fugit::MonotonicTimerInstantU64<FREQ>;
     type Duration = fugit::TimerDurationU64<FREQ>;
 }
 
 pub trait MonoTimerExt: Sized {
-    fn monotonic<const FREQ: u32>(
+    fn monotonic<const FREQ: u64>(
         self,
         nvic: &mut cortex_m::peripheral::NVIC,
         rcc: &mut Rcc,
@@ -44,63 +45,75 @@ pub trait MonoTimerExt: Sized {
     }
 }
 
-impl<TIM: 'static, const FREQ: u32> embedded_hal::delay::DelayNs for MonoTimer<TIM, FREQ>
+impl<TIM: 'static, const FREQ: u64> embedded_hal::delay::DelayNs for MonoTimer<TIM, FREQ>
 where
-    Self:
-        Monotonic<Instant = fugit::TimerInstantU64<FREQ>, Duration = fugit::TimerDurationU64<FREQ>>,
+    Self: Monotonic
+        + Timebase<
+            Instant = fugit::MonotonicTimerInstantU64<FREQ>,
+            Duration = fugit::TimerDurationU64<FREQ>,
+        >,
 {
     fn delay_ns(&mut self, ns: u32) {
         let now = Self::now();
-        let mut done = now + <Self as Monotonic>::Duration::nanos_at_least(ns.into());
+        let mut done = now + <Self as Timebase>::Duration::from_nanos_at_least(ns.into());
         if now != done {
             // Compensate for sub-tick uncertainty
-            done += <Self as Monotonic>::Duration::from_ticks(1);
+            done += <Self as Timebase>::Duration::from_ticks(1);
         }
 
-        while Self::now() < done {}
+        while !InstantOrd::is_at_least(Self::now(), done) {}
     }
 
     fn delay_us(&mut self, us: u32) {
         let now = Self::now();
-        let mut done = now + <Self as Monotonic>::Duration::micros_at_least(us.into());
+        let mut done = now + <Self as Timebase>::Duration::from_micros_at_least(us.into());
         if now != done {
             // Compensate for sub-tick uncertainty
-            done += <Self as Monotonic>::Duration::from_ticks(1);
+            done += <Self as Timebase>::Duration::from_ticks(1);
         }
 
-        while Self::now() < done {}
+        while !InstantOrd::is_at_least(Self::now(), done) {}
     }
 
     fn delay_ms(&mut self, ms: u32) {
         let now = Self::now();
-        let mut done = now + <Self as Monotonic>::Duration::millis_at_least(ms.into());
+        let mut done = now + <Self as Timebase>::Duration::from_millis_at_least(ms.into());
         if now != done {
             // Compensate for sub-tick uncertainty
-            done += <Self as Monotonic>::Duration::from_ticks(1);
+            done += <Self as Timebase>::Duration::from_ticks(1);
         }
 
-        while Self::now() < done {}
+        while !InstantOrd::is_at_least(Self::now(), done) {}
     }
 }
 
-impl<TIM: 'static, const FREQ: u32> embedded_hal_async::delay::DelayNs for MonoTimer<TIM, FREQ>
+impl<TIM: 'static, const FREQ: u64> embedded_hal_async::delay::DelayNs for MonoTimer<TIM, FREQ>
 where
-    Self:
-        Monotonic<Instant = fugit::TimerInstantU64<FREQ>, Duration = fugit::TimerDurationU64<FREQ>>,
+    Self: Monotonic
+        + Timebase<
+            Instant = fugit::MonotonicTimerInstantU64<FREQ>,
+            Duration = fugit::TimerDurationU64<FREQ>,
+        >,
 {
     #[inline]
     async fn delay_ns(&mut self, ns: u32) {
-        Self::delay(<Self as Monotonic>::Duration::nanos_at_least(ns.into())).await;
+        Self::delay(<Self as Timebase>::Duration::from_nanos_at_least(ns.into())).await;
     }
 
     #[inline]
     async fn delay_us(&mut self, us: u32) {
-        Self::delay(<Self as Monotonic>::Duration::micros_at_least(us.into())).await;
+        Self::delay(<Self as Timebase>::Duration::from_micros_at_least(
+            us.into(),
+        ))
+        .await;
     }
 
     #[inline]
     async fn delay_ms(&mut self, ms: u32) {
-        Self::delay(<Self as Monotonic>::Duration::millis_at_least(ms.into())).await;
+        Self::delay(<Self as Timebase>::Duration::from_millis_at_least(
+            ms.into(),
+        ))
+        .await;
     }
 }
 
@@ -139,13 +152,58 @@ macro_rules! __internal_create_stm32_timer_interrupt {
     };
 }
 
+trait TimerWord: TryFrom<u64> {
+    const HALF_PERIOD_VALUE: Self;
+    fn trunc_from_u64(val: u64) -> Self;
+}
+
+impl TimerWord for u8 {
+    const HALF_PERIOD_VALUE: Self = 0x80;
+    fn trunc_from_u64(val: u64) -> Self {
+        val as Self
+    }
+}
+impl TimerWord for u16 {
+    const HALF_PERIOD_VALUE: u16 = 0x8000;
+    fn trunc_from_u64(val: u64) -> Self {
+        val as Self
+    }
+}
+impl TimerWord for u32 {
+    const HALF_PERIOD_VALUE: u32 = 0x8000_0000;
+    fn trunc_from_u64(val: u64) -> Self {
+        val as Self
+    }
+}
+impl TimerWord for u64 {
+    const HALF_PERIOD_VALUE: u64 = 0x8000_0000_0000_0000;
+    fn trunc_from_u64(val: u64) -> Self {
+        val as Self
+    }
+}
+fn half_period_value<T: TimerWord>() -> T {
+    T::HALF_PERIOD_VALUE
+}
+fn compute_compare_value<T: TimerWord>(instant: u64, now: u64) -> T {
+    // Since the timer may or may not overflow based on the requested compare val, we check how many ticks are left.
+    // `wrapping_sub` takes care of the u64 integer overflow special case.
+    let val = if T::try_from(instant.wrapping_sub(now)).is_ok() {
+        instant
+    } else {
+        // In the past or will overflow
+        0
+    };
+
+    T::trunc_from_u64(val)
+}
+
 macro_rules! make_timer {
     ($tim: ident, $timer:ident, $overflow:ident, $tq:ident$(, doc: ($($doc:tt)*))?) => {
         static $overflow: AtomicU64 = AtomicU64::new(0);
         static $tq: TimerQueue<MonoTimerBackend<pac::$timer>> = TimerQueue::new();
 
         impl MonoTimerExt for pac::$timer {
-            fn monotonic<const FREQ: u32>(
+            fn monotonic<const FREQ: u64>(
                 self,
                 nvic: &mut cortex_m::peripheral::NVIC,
                 rcc: &mut Rcc,
@@ -154,7 +212,7 @@ macro_rules! make_timer {
             }
         }
 
-        impl<const FREQ: u32> FTimer<pac::$timer, FREQ> {
+        impl<const FREQ: u64> FTimer<pac::$timer, FREQ> {
             pub fn monotonic(
                 mut self,
                 nvic: &mut cortex_m::peripheral::NVIC,
@@ -166,20 +224,24 @@ macro_rules! make_timer {
 
                 // Configure and enable half-period interrupt
                 self.tim.ccr1().write(|w| {
-                    w.ccr().set(
-                        (<pac::$timer as General>::Width::MAX
-                            - (<pac::$timer as General>::Width::MAX >> 1))
-                            .into(),
-                    )
+                    w.ccr()
+                        .set(half_period_value::<<pac::$timer as General>::Width>())
                 });
                 self.tim.dier().modify(|_, w| w.cc1ie().set_bit());
 
                 // Trigger an update event to load the prescaler value to the clock.
                 self.tim.egr().write(|w| w.ug().set_bit());
 
-                // The above line raises an update event which will indicate that the timer is already finished.
-                // Since this is not the case, it should be cleared.
-                self.tim.sr().write(|w| w.uif().clear_bit());
+                // Clear timer value so it is known that we are at the first half period
+                self.tim.cnt().write(|w| unsafe { w.bits(1) });
+
+                // Triggering the update event might have raised overflow interrupts.
+                // Clear them to return to a known state.
+                self.tim.sr().write(|w| {
+                    w.uif().clear_bit();
+                    w.cc1if().clear_bit();
+                    w.cc2if().clear_bit()
+                });
 
                 $tq.initialize(MonoTimerBackend::<pac::$timer> { _tim: PhantomData });
                 $overflow.store(0, Ordering::SeqCst);
@@ -218,17 +280,9 @@ macro_rules! make_timer {
             fn set_compare(instant: Self::Ticks) {
                 let now = Self::now();
 
-                // Since the timer may or may not overflow based on the requested compare val, we check how many ticks are left.
-                // `wrapping_sub` takes care of the u64 integer overflow special case.
-                let val =
-                    if instant.wrapping_sub(now) <= (<pac::$timer as General>::Width::MAX as u64) {
-                        instant as <pac::$timer as General>::Width
-                    } else {
-                        // In the past or will overflow
-                        0
-                    };
-
-                Self::tim().ccr2().write(|r| r.ccr().set(val.into()));
+                Self::tim()
+                    .ccr2()
+                    .write(|r| r.ccr().set(compute_compare_value(instant, now)));
             }
 
             fn clear_compare_flag() {
@@ -252,13 +306,19 @@ macro_rules! make_timer {
                 if Self::tim().sr().read().uif().bit_is_set() {
                     Self::tim().sr().write(|w| w.uif().clear_bit());
                     let prev = $overflow.fetch_add(1, Ordering::Relaxed);
-                    assert!(prev % 2 == 1, "Monotonic must have missed an interrupt!");
+                    ::core::assert!(
+                        !prev.is_multiple_of(2),
+                        "Monotonic must have missed an interrupt!"
+                    );
                 }
                 // Half period
                 if Self::tim().sr().read().cc1if().bit_is_set() {
                     Self::tim().sr().write(|w| w.cc1if().clear_bit());
                     let prev = $overflow.fetch_add(1, Ordering::Relaxed);
-                    assert!(prev % 2 == 0, "Monotonic must have missed an interrupt!");
+                    ::core::assert!(
+                        prev.is_multiple_of(2),
+                        "Monotonic must have missed an interrupt!"
+                    );
                 }
             }
 
