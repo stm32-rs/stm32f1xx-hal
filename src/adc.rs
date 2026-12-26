@@ -1,4 +1,31 @@
-//! # API for the Analog to Digital converter
+//! # Analog-to-digital conversion
+//!
+//! Use [`Adc`] to sample an analog input. Configure the ADC clock when
+//! freezing the RCC configuration, then pass the ADC peripheral and the
+//! clock controller to [`Adc::new`]. Convert the GPIO pin to analog mode
+//! before reading it.
+//!
+//! ## Read a single sample on PB0
+//!
+//! The prelude brings the `OneShot` trait into scope. The returned value
+//! is a raw conversion result. Use [`Adc::set_sample_time`] to change the
+//! sampling time and [`Adc::set_align`] to change the alignment of the result.
+//!
+//! ```no_run
+//! use stm32f1xx_hal::{adc::Adc, pac, prelude::*, rcc};
+//!
+//! let dp = pac::Peripherals::take().unwrap();
+//! let mut flash = dp.FLASH.constrain();
+//! let mut rcc = dp.RCC.freeze(rcc::Config::hsi().adcclk(2.MHz()), &mut flash.acr);
+//! let mut adc = Adc::new(dp.ADC1, &mut rcc);
+//! let mut gpiob = dp.GPIOB.split(&mut rcc);
+//! let mut pin = gpiob.pb0.into_analog(&mut gpiob.crl);
+//! let sample: u16 = adc.read(&mut pin).unwrap();
+//! ```
+//!
+//! See the [ADC example](https://github.com/stm32-rs/stm32f1xx-hal/blob/master/examples/adc.rs)
+//! for repeated measurements or the [circular DMA example](https://github.com/stm32-rs/stm32f1xx-hal/blob/master/examples/adc-dma-circ.rs)
+//! for transferring samples into a buffer.
 
 use core::marker::PhantomData;
 use embedded_hal_02::adc::{Channel, OneShot};
